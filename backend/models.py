@@ -1,4 +1,3 @@
-
 from datetime import datetime, timezone
 
 from sqlalchemy.ext.hybrid import hybrid_property
