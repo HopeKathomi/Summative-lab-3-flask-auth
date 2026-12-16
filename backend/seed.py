@@ -15,15 +15,13 @@ with app.app_context():
     # Create users
     user1 = User(
         username="hope",
-        email="hope@example.com"
     )
-    user1.password_hash = "password123"
+    user1.password_hash = "123456789"
 
     user2 = User(
-        username="john",
-        email="john@example.com"
+        username="kathomi",
     )
-    user2.password_hash = "password123"
+    user2.password_hash = "123456789"
 
     db.session.add_all([user1, user2])
     db.session.commit()

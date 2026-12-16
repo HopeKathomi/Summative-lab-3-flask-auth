@@ -1,12 +1,13 @@
+
 from datetime import date
 
-from flask import Flask, jsonify, request, session
+from flask import Flask, request, session
 from flask_migrate import Migrate
 from flask_restful import Api, Resource
 from flask_cors import CORS
 
 from models import User, Workout
-from schemas import UserSchema, WorkoutSchema
+from schemas import UserSchema
 from config import db, bcrypt
 
 
@@ -15,14 +16,14 @@ app = Flask(__name__)
 app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///auth.db"
 app.config["SECRET_KEY"] = "some-super-secret-key"
 
+# Connect database and password encryption
 db.init_app(app)
 bcrypt.init_app(app)
-
 migrate = Migrate(app, db)
 
 api = Api(app)
 
-# Allow React to communicate with Flask and use session cookies
+# Allow React to communicate with Flask
 CORS(
     app,
     origins=["http://localhost:5173"],
@@ -30,64 +31,56 @@ CORS(
 )
 
 
-# Check whether the user is logged in
+# CHECK USER LOGIN
 @app.before_request
 def check_if_logged_in():
 
     # Allow browser preflight requests
     if request.method == "OPTIONS":
-        return
+        return None
 
-    # Allow login, signup and home without a session
-    if request.endpoint in ["login", "signup", "home"]:
-        return
+    # These routes do not require login
+    if request.endpoint in ["home", "signup", "login", "check_session"]:
+        return None
 
-    # Require login for other endpoints
+    # Check whether user is logged in
     if not session.get("user_id"):
-        return {"error": "Unauthorized"}, 401
+        return {"error": "Please log in first."}, 401
 
 
-# -------------------------
 # HOME
-# -------------------------
-
 class Home(Resource):
+
     def get(self):
-        return {"message": "Welcome to my API"}, 200
+        return {
+            "message": "Welcome to Workout API. Health is wealth!"
+        }, 200
 
 
-# -------------------------
 # SIGNUP
-# -------------------------
-
 class Signup(Resource):
+
     def post(self):
         data = request.get_json(silent=True) or {}
 
         username = data.get("username")
-        email = data.get("email")
         password = data.get("password")
 
-        if not username or not email or not password:
+        if not username or not password:
             return {
-                "error": "Username, email and password are required."
+                "error": "Username and password are required."
             }, 400
 
-        existing_user = User.query.filter(
-            (User.username == username) |
-            (User.email == email)
-        ).first()
+        # Check if username already exists
+        user = User.query.filter_by(username=username).first()
 
-        if existing_user:
+        if user:
             return {
-                "error": "Username or email already exists."
+                "error": "Username already exists."
             }, 409
 
-        user = User(
-            username=username,
-            email=email
-        )
-
+        # Create new user
+        user = User(username=username)
         user.password_hash = password
 
         db.session.add(user)
@@ -101,13 +94,11 @@ class Signup(Resource):
         }, 201
 
 
-# -------------------------
 # LOGIN
-# -------------------------
-
 class Login(Resource):
+
     def post(self):
-        data = request.get_json()
+        data = request.get_json(silent=True) or {}
 
         username = data.get("username")
         password = data.get("password")
@@ -120,6 +111,7 @@ class Login(Resource):
         user = User.query.filter_by(username=username).first()
 
         if user and user.authenticate(password):
+
             session.clear()
             session["user_id"] = user.id
 
@@ -133,11 +125,9 @@ class Login(Resource):
         }, 401
 
 
-# -------------------------
 # LOGOUT
-# -------------------------
-
 class Logout(Resource):
+
     def delete(self):
         session.clear()
 
@@ -146,54 +136,61 @@ class Logout(Resource):
         }, 200
 
 
-# -------------------------
 # CHECK SESSION
-# -------------------------
-
 class Me(Resource):
+
     def get(self):
         user_id = session.get("user_id")
 
+        if not user_id:
+            return {
+                "authenticated": False,
+                "user": None
+            }, 200
+
         user = db.session.get(User, user_id)
 
-        if user is None:
-            return {"error": "User not found."}, 404
+        if not user:
+            session.clear()
+
+            return {
+                "authenticated": False,
+                "user": None
+            }, 200
 
         return {
+            "authenticated": True,
             "user": UserSchema().dump(user)
         }, 200
 
 
-# -------------------------
-# USERS
-# -------------------------
-
+# GET ALL USERS
 class Users(Resource):
+
     def get(self):
         users = User.query.all()
 
         return UserSchema(many=True).dump(users), 200
 
 
+# GET ONE USER
 class UserByID(Resource):
+
     def get(self, id):
         user = db.session.get(User, id)
 
-        if user is None:
+        if not user:
             return {"error": "User not found."}, 404
 
         return UserSchema().dump(user), 200
 
 
-# -------------------------
 # WORKOUTS
-# -------------------------
-
 class Workouts(Resource):
 
-    # GET all workouts belonging to the logged-in user
+    # GET WORKOUTS
     def get(self):
-        user_id = session["user_id"]
+        user_id = session.get("user_id")
 
         page = request.args.get("page", 1, type=int)
         per_page = request.args.get("per_page", 5, type=int)
@@ -217,7 +214,7 @@ class Workouts(Resource):
             "pages": workouts.pages
         }, 200
 
-    # CREATE a workout
+    # CREATE WORKOUT
     def post(self):
         data = request.get_json(silent=True) or {}
 
@@ -257,20 +254,17 @@ class Workouts(Resource):
         return workout.to_dict(), 201
 
 
-# -------------------------
-# SINGLE WORKOUT
-# -------------------------
-
+# UPDATE AND DELETE ONE WORKOUT
 class WorkoutByID(Resource):
 
-    # UPDATE a workout
+    # UPDATE WORKOUT
     def patch(self, id):
         workout = Workout.query.filter_by(
             id=id,
             user_id=session["user_id"]
         ).first()
 
-        if workout is None:
+        if not workout:
             return {"error": "Workout not found."}, 404
 
         data = request.get_json(silent=True) or {}
@@ -300,41 +294,43 @@ class WorkoutByID(Resource):
 
         return workout.to_dict(), 200
 
-    # DELETE a workout
+    # DELETE WORKOUT
     def delete(self, id):
         workout = Workout.query.filter_by(
             id=id,
             user_id=session["user_id"]
         ).first()
 
-        if workout is None:
+        if not workout:
             return {"error": "Workout not found."}, 404
 
         db.session.delete(workout)
         db.session.commit()
 
-        return {"message": "Workout deleted successfully."}, 200
+        return {
+            "message": "Workout deleted successfully."
+        }, 200
 
 
-# -------------------------
-# REGISTER API ROUTES
-# -------------------------
-
+# REGISTER ROUTES
 api.add_resource(Home, "/", "/home", endpoint="home")
 api.add_resource(Signup, "/signup", endpoint="signup")
 api.add_resource(Login, "/login", endpoint="login")
 api.add_resource(Logout, "/logout", endpoint="logout")
-api.add_resource(Me, "/me")
+
+api.add_resource(Me, "/check_session", endpoint="check_session")
 
 api.add_resource(Users, "/users")
 api.add_resource(UserByID, "/users/<int:id>")
 
-api.add_resource(Workouts, "/resource")
-api.add_resource(WorkoutByID, "/resource/<int:id>")
+api.add_resource(Workouts, "/workouts")
+api.add_resource(WorkoutByID, "/workouts/<int:id>")
 
 
+# RUN APPLICATION
 if __name__ == "__main__":
+
     with app.app_context():
         db.create_all()
-    app.run(debug=True, port=5555)
 
+    app.run(debug=True, port=5000)
