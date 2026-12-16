@@ -1,4 +1,3 @@
-
 from datetime import date
 
 from flask import Flask, jsonify, request, session
@@ -330,10 +329,12 @@ api.add_resource(Me, "/me")
 api.add_resource(Users, "/users")
 api.add_resource(UserByID, "/users/<int:id>")
 
-api.add_resource(Workouts, "/workouts")
-api.add_resource(WorkoutByID, "/workouts/<int:id>")
+api.add_resource(Workouts, "/resource")
+api.add_resource(WorkoutByID, "/resource/<int:id>")
 
 
 if __name__ == "__main__":
+    with app.app_context():
+        db.create_all()
     app.run(debug=True, port=5555)
 
