@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 // Send requests to the Flask backend
 async function request(path, options = {}) {
-  const response = await fetch(`http://localhost:5000/api${path}`, {
+  const response = await fetch(`http://localhost:5555/api${path}`, {
     ...options,
     credentials: "include",
     headers: {
@@ -33,7 +33,6 @@ async function readResponse(response) {
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [csrfToken, setCsrfToken] = useState("");
   const [authMode, setAuthMode] = useState("login");
 
   const [authForm, setAuthForm] = useState({
@@ -56,15 +55,6 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  // Get a CSRF token
-  async function refreshCsrf() {
-    const data = await request("/csrf-token");
-
-    setCsrfToken(data.csrf_token);
-
-    return data.csrf_token;
-  }
 
   // Send requests that create, update or delete data
   async function mutation(path, method, body) {

@@ -108,7 +108,7 @@ class Signup(Resource):
 
 class Login(Resource):
     def post(self):
-        data = request.get_json(silent=True) or {}
+        data = request.get_json()
 
         username = data.get("username")
         password = data.get("password")
